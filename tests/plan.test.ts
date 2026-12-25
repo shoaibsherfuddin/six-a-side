@@ -175,7 +175,7 @@ function best(match: Match, sofar = match.players.map(() => 0), now = 0): { spre
   };
 }
 
-test("no other plan is fairer: compared with every possible plan of 1,500 small matches", () => {
+test("no other plan is fairer: compared with every possible plan of small matches", () => {
   const roll = dice(11);
   let impossible = 0;
   let missed = 0;
@@ -205,7 +205,7 @@ test("no other plan is fairer: compared with every possible plan of 1,500 small 
   assert.ok(impossible > 100 && missed > 100, `${impossible} ${missed}`);
 });
 
-test("after somebody drops out, no other way to go on is fairer: 1,500 small matches", () => {
+test("after somebody drops out, no other way to go on is fairer", () => {
   const roll = dice(23);
   let compared = 0;
   for (let round = 0; round < 1500; round++) {

@@ -158,7 +158,6 @@ for (const width of [320, 360, 1000]) {
     await check();
     await page.getByRole("button", { name: "Try an example team" }).click();
     await check();
-    if (width === 360) await picture(page, "setup");
     await page.getByRole("button", { name: "Make the plan" }).click();
     await forward(page, 12);
     await check();

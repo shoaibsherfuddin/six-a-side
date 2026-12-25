@@ -45,7 +45,7 @@ Not always. The comparison is a careful coach without a computer: whoever has go
 2. While somebody has over a shift more than somebody else, pass a shift from one to the other. If they cannot swap directly, it goes through other players. When no such chain is left, no other plan is fairer.
 3. Trade shifts between players, without changing anybody's total, as long as that saves substitutions.
 
-The second step is the core. The tests compare it with **every possible plan** in 3,000 small matches, half of them after a player dropped out.
+The second step is the core. The tests compare it with **every possible plan** in 1,795 small matches, 1,022 of them after a player dropped out.
 
 **When it cannot work, it says why.** Counting places turns "impossible" into something a coach can check:
 
@@ -71,4 +71,4 @@ $ npx playwright install chromium-headless-shell
 $ npm run test:screen                     # the page, at phone size
 ```
 
-[`src/check.ts`](src/check.ts) checks each lineup and shares no code with the planner: six different players, all of them there, one keeper who can keep goal, no gap in the match. It passes for every plan in 2,000 matches with late arrivals and up to three injuries. The screen tests cover an injury, undo, closing the page, a damaged save, too few players, the keyboard and the size of the buttons. All names are invented. MIT license.
+[`src/check.ts`](src/check.ts) checks each lineup and shares no code with the planner: six different players, all of them there, one keeper who can keep goal, no gap in the match. It passes for all 1,452 of 2,000 random matches with late arrivals and up to three injuries that can be played to the end. For the others the planner has to say why not. The screen tests cover an injury, undo, closing the page, a damaged save, too few players, the keyboard and the size of the buttons. All names are invented. MIT license.
