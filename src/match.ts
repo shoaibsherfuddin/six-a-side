@@ -24,6 +24,8 @@ export interface State {
   players: Entry[];
   events: Happening[];
   seconds: number;
+  /** While the clock runs: the time of day, in milliseconds, at which it would have shown 0:00. */
+  started?: number;
 }
 
 export const empty = (): State => ({
@@ -73,6 +75,7 @@ export function restore(text: string): State | undefined {
       whole(s.shift, 1, 60) &&
       whole(s.target, 0, 120) &&
       whole(s.seconds, 0, s.minutes * 60) &&
+      (s.started === undefined || Number.isInteger(s.started)) &&
       s.players.length <= 20 &&
       s.players.every(
         (p) => typeof p.name === "string" && typeof p.keeper === "boolean" && whole(p.from, 0, 120),

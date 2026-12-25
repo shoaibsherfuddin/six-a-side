@@ -144,6 +144,132 @@ test("names are shown as text, never run", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// Typed with the keyboard and then one click or one tap, as a coach does it. `fill` would hide a redraw.
+for (const press of ["click", "tap"] as const) {
+  test(`after typing a name, one ${press} is enough`, async ({ page }) => {
+    await open(page);
+    const rows = page.getByRole("list", { name: "Players" }).getByRole("listitem");
+    const add = page.getByRole("button", { name: "Add a player" });
+    await add[press]();
+    await page.keyboard.type("Zed");
+    await add[press]();
+    await expect(rows).toHaveCount(2);
+    await page.keyboard.type("Yan");
+    await page.getByRole("checkbox", { name: "Goal" }).first()[press]();
+    await expect(page.getByRole("checkbox", { name: "Goal" }).first()).toBeChecked();
+    await expect(page.getByRole("button", { name: "Remove Yan" })).toBeVisible();
+    await expect(page.getByRole("spinbutton", { name: "Minute in which Yan arrives" })).toBeVisible();
+  });
+
+  test(`after typing a name or a minute, one ${press} makes the plan`, async ({ page }) => {
+    for (const box of ["Name of player 3", "Minute in which Chloe arrives"]) {
+      await open(page);
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await page.getByRole("button", { name: "Try an example team" }).click();
+      await page.getByLabel(box).click();
+      await page.keyboard.type("1");
+      await page.getByRole("button", { name: "Make the plan" })[press]();
+      await expect(page.getByRole("timer")).toBeVisible();
+    }
+  });
+}
+
+test("what is typed is saved at once, and a minute out of range is corrected", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Add a player" }).click();
+  await page.keyboard.type("Zed ");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Name of player 1" })).toHaveValue("Zed");
+  const from = page.getByRole("spinbutton", { name: "Minute in which Zed arrives" });
+  await from.fill("999");
+  await from.blur();
+  await expect(from).toHaveValue("120");
+});
+
+test("Tab moves on through the team", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Try an example team" }).click();
+  await page.getByRole("textbox", { name: "Name of player 1" }).focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Anax");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("checkbox", { name: "Goal" }).first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("spinbutton", { name: "Minute in which Anax arrives" })).toBeFocused();
+  await page.keyboard.type("2");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Remove Anax" })).toBeFocused();
+});
+
+test("the focus is never lost when a button goes away", async ({ page }) => {
+  await open(page);
+  const press = async (name: string) => {
+    await page.getByRole("button", { name }).focus();
+    await page.keyboard.press("Enter");
+  };
+  await press("Try an example team");
+  await expect(page.getByRole("heading", { name: "Six a side" })).toBeFocused();
+  await press("Make the plan");
+  const next = page.getByRole("heading", { name: /Next change/ });
+  await expect(next).toBeFocused();
+  await expect(next, "the new screen starts at the top").toBeInViewport();
+  await forward(page, 3);
+  await press("Chloe is out");
+  const now = page.getByRole("heading", { name: /Change now/ });
+  await expect(now).toBeFocused();
+  await expect(now).toBeInViewport();
+  await press("Chloe is here");
+  await expect(page.locator("h2:focus")).toBeInViewport();
+  await press("Undo");
+  await expect(page.getByRole("button", { name: "Undo" }), "still there, so it keeps the focus").toBeFocused();
+  await press("Undo");
+  await expect(page.locator("h2:focus")).toBeVisible();
+});
+
+test("a running clock survives closing the page, with the time gone by", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
+  await example(page);
+  await page.getByRole("button", { name: "Start the clock" }).click();
+  await page.clock.runFor(61_000);
+  await expect(page.getByRole("timer")).toHaveText("1:01");
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText("1:01");
+  await expect(page.getByRole("button", { name: "Pause the clock" })).toBeVisible();
+  // The page is away for five minutes, so no timer of its own has counted them.
+  await page.goto("about:blank");
+  await page.clock.fastForward(300_000);
+  await page.goto(url);
+  await expect(page.getByRole("timer")).toHaveText("6:01");
+  await page.getByRole("button", { name: "Pause the clock" }).click();
+  await page.clock.fastForward(60_000);
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText("6:01");
+  await expect(page.getByRole("button", { name: "Start the clock" })).toBeVisible();
+});
+
+test("a match is not thrown away on one tap", async ({ page }) => {
+  await example(page);
+  await forward(page, 3);
+  await page.getByRole("button", { name: "Chloe is out" }).click();
+  const again = page.getByRole("button", { name: "Change the team or start again" });
+  await again.tap();
+  const keep = page.getByRole("button", { name: "Keep this match" });
+  await expect(keep).toBeFocused();
+  await expect(keep).toBeInViewport();
+  await expect(page.getByRole("timer")).toHaveText("3:00");
+  await keep.tap();
+  await expect(again).toBeFocused();
+  await expect(page.getByRole("button", { name: "Chloe is here" })).toBeVisible();
+  await again.tap();
+  await page.getByRole("button", { name: "End it and change the team" }).tap();
+  await expect(page.getByRole("button", { name: "Make the plan" })).toBeVisible();
+  // Before anything has happened there is nothing to lose, so nothing is asked.
+  await page.getByRole("button", { name: "Make the plan" }).click();
+  await again.tap();
+  await expect(page.getByRole("button", { name: "Make the plan" })).toBeVisible();
+});
+
 for (const width of [320, 360, 1000]) {
   test(`fits a screen ${width} wide, with buttons big enough for a thumb`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });

@@ -6,7 +6,8 @@ const app = document.querySelector<HTMLElement>("#app")!;
 let state = empty();
 let notice = "";
 let problems: string[] = [];
-let running: { since: number; seconds: number } | undefined;
+/** Whether the page is asking if the match may be ended. */
+let asking = false;
 
 type Child = Node | string | false | undefined;
 
@@ -53,9 +54,20 @@ function field(label: string, id: string, value: number, choices: number[], set:
 }
 
 function setup(): Node[] {
+  const who = (i: number) => state.players[i]!.name || `player ${i + 1}`;
+  const removing = (i: number) => `Remove ${who(i)}`;
+  const arriving = (i: number) => `Minute in which ${who(i)} arrives`;
   const entry = (i: number, change: Partial<State["players"][number]>) => {
     problems = [];
-    update({ players: state.players.map((p, j) => (j === i ? { ...p, ...change } : p)) });
+    state = { ...state, players: state.players.map((p, j) => (j === i ? { ...p, ...change } : p)) };
+    save();
+  };
+  // Typing never draws the page again: that would replace whatever the coach is about to tap or Tab to.
+  const typed = (i: number, change: Partial<State["players"][number]>) => {
+    entry(i, change);
+    document.querySelector('[role="alert"]')?.remove();
+    document.getElementById(`remove-${i}`)!.setAttribute("aria-label", removing(i));
+    document.getElementById(`from-${i}`)!.setAttribute("aria-label", arriving(i));
   };
   const rows = state.players.map((p, i) =>
     h(
@@ -67,12 +79,20 @@ function setup(): Node[] {
         maxlength: 24,
         autocomplete: "off",
         "aria-label": `Name of player ${i + 1}`,
-        onchange: (e: Event) => entry(i, { name: (e.target as HTMLInputElement).value.trim() }),
+        oninput: (e: Event) => typed(i, { name: (e.target as HTMLInputElement).value.trim() }),
       }),
       h(
         "label",
         { class: "keeper" },
-        h("input", { id: `keeper-${i}`, type: "checkbox", checked: p.keeper, onchange: (e: Event) => entry(i, { keeper: (e.target as HTMLInputElement).checked }) }),
+        h("input", {
+          id: `keeper-${i}`,
+          type: "checkbox",
+          checked: p.keeper,
+          onchange: (e: Event) => {
+            entry(i, { keeper: (e.target as HTMLInputElement).checked });
+            render();
+          },
+        }),
         "Goal",
       ),
       h(
@@ -86,14 +106,16 @@ function setup(): Node[] {
           min: 0,
           max: state.minutes,
           value: p.from,
-          "aria-label": `Minute in which ${p.name || `player ${i + 1}`} arrives`,
-          onchange: (e: Event) => {
+          "aria-label": arriving(i),
+          oninput: (e: Event) => {
             const minute = Math.round(Number((e.target as HTMLInputElement).value));
-            entry(i, { from: Math.min(120, Math.max(0, minute || 0)) });
+            typed(i, { from: Math.min(120, Math.max(0, minute || 0)) });
           },
+          // On leaving the box, it shows what was kept.
+          onchange: (e: Event) => ((e.target as HTMLInputElement).value = String(state.players[i]!.from)),
         }),
       ),
-      button(`remove-${i}`, `Remove ${p.name || `player ${i + 1}`}`, () => update({ players: state.players.filter((_, j) => j !== i) }), { class: "quiet" }, "✕"),
+      button(`remove-${i}`, removing(i), () => update({ players: state.players.filter((_, j) => j !== i) }), { class: "quiet" }, "✕"),
     ),
   );
   const start = () => {
@@ -103,8 +125,9 @@ function setup(): Node[] {
     if (new Set(names).size < names.length) problems.push("Two players have the same name.");
     if (state.minutes % state.shift !== 0) problems.push("The match must last a whole number of shifts.");
     if (problems.length === 0) problems = follow({ ...state, events: [] }).plan.impossible;
-    if (problems.length > 0) render();
-    else update({ screen: "match", events: [], seconds: 0 });
+    if (problems.length > 0) return render();
+    update({ screen: "match", events: [], seconds: 0, started: undefined });
+    scrollTo(0, 0);
   };
   return [
     h("h1", {}, "Six a side"),
@@ -142,16 +165,47 @@ function happen(kind: Happening["kind"], id: number): void {
   scrollTo(0, 0); // The change to make now is at the top.
 }
 
+/** When a clock that now shows `seconds` would have shown 0:00. */
+const startFor = (seconds: number) => Date.now() - seconds * 1000;
+
+/** Taken from the time of day: a phone slows timers down when its screen is off, or closes the page. */
+const sinceStart = (started: number) =>
+  Math.min(state.minutes * 60, Math.max(state.seconds, Math.floor((Date.now() - started) / 1000)));
+
 function move(minutes: number): void {
   const last = (state.events.at(-1)?.minute ?? 0) * 60;
   const seconds = Math.min(state.minutes * 60, Math.max(last, state.seconds + minutes * 60));
-  if (running) running = { since: Date.now(), seconds };
-  update({ seconds });
+  update({ seconds, started: state.started === undefined ? undefined : startFor(seconds) });
 }
 
 function toggle(): void {
-  running = running ? undefined : { since: Date.now(), seconds: state.seconds };
-  render();
+  update({ started: state.started === undefined ? startFor(state.seconds) : undefined });
+}
+
+function leave(): void {
+  asking = false;
+  update({ screen: "setup", events: [], seconds: 0, started: undefined });
+  scrollTo(0, 0);
+}
+
+function startAgain(): Node {
+  const ask = (answer: boolean) => {
+    asking = answer;
+    render();
+    document.getElementById(answer ? "keep" : "again")!.focus();
+  };
+  if (!asking) {
+    // Before anything has happened there is nothing to lose.
+    const fresh = state.seconds === 0 && state.started === undefined && state.events.length === 0;
+    return button("again", "Change the team or start again", () => (fresh ? leave() : ask(true)), { class: "quiet wide" });
+  }
+  return h(
+    "div",
+    { role: "group", "aria-labelledby": "sure" },
+    h("p", { id: "sure", class: "sure" }, "End this match? The clock, and who got hurt or turned up, will be lost."),
+    button("keep", "Keep this match", () => ask(false), { class: "main wide" }),
+    button("end", "End it and change the team", leave, { class: "quiet wide" }),
+  );
 }
 
 function match(): Node[] {
@@ -160,7 +214,11 @@ function match(): Node[] {
   const now = Math.floor(state.seconds / 60);
   const over = now >= state.minutes;
   const stuck = impossible.length > 0;
-  if ((stuck || over) && running) running = undefined;
+  if ((stuck || over) && state.started !== undefined) {
+    state = { ...state, started: undefined };
+    save();
+  }
+  const running = state.started !== undefined;
   const name = (id: number) => match.players[id]!.name;
   const at = shifts.findIndex((s) => s.start <= now && s.end > now);
   const current = over || stuck ? shifts.at(-1) : shifts[at];
@@ -274,10 +332,7 @@ function match(): Node[] {
         ),
       ),
     ),
-    button("again", "Change the team or start again", () => {
-      running = undefined;
-      update({ screen: "setup", events: [], seconds: 0 });
-    }, { class: "quiet wide" }),
+    startAgain(),
   ].filter((n): n is HTMLElement => !!n);
 }
 
@@ -288,13 +343,19 @@ function render(): void {
   const nodes = state.screen === "setup" ? setup() : match();
   app.replaceChildren(...(notice ? [h("p", { role: "status" }, notice)] : []), ...nodes);
   document.querySelector<HTMLDetailsElement>("#whole")?.toggleAttribute("open", whole);
-  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  if (!focused) return;
+  const again = document.getElementById(focused);
+  again?.focus({ preventScroll: true });
+  if (again && document.activeElement === again) return;
+  // It is gone or switched off. The first heading says what the screen now shows.
+  const heading = app.querySelector<HTMLElement>("h1, h2")!;
+  Object.assign(heading, { id: "heading", tabIndex: -1 });
+  heading.focus({ preventScroll: true });
 }
 
 setInterval(() => {
-  if (!running) return;
-  // Taken from the time of day, because a phone slows timers down when its screen is off.
-  const seconds = Math.min(state.minutes * 60, running.seconds + Math.floor((Date.now() - running.since) / 1000));
+  if (state.started === undefined) return;
+  const seconds = sinceStart(state.started);
   const minute = Math.floor(state.seconds / 60);
   if (seconds === state.seconds) return;
   state = { ...state, seconds };
@@ -307,6 +368,7 @@ try {
   const restored = saved === null ? empty() : restore(saved);
   if (!restored) notice = "The saved match could not be read, so this is a fresh start.";
   state = restored ?? empty();
+  if (state.started !== undefined) state.seconds = sinceStart(state.started);
 } catch {
   notice = "This browser does not let the page save, so do not close it during the match.";
 }

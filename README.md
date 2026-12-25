@@ -21,7 +21,7 @@ $ npm run build
 Open dist/index.html in a browser.
 ```
 
-Tap **Try an example team**, then **Make the plan**, and move the clock with **+1**. The page is one 19 KB file. It needs no server and no network, and the match is saved on the device.
+Tap **Try an example team**, then **Make the plan**, and move the clock with **+1**. The page is one 20 KB file. It needs no server and no network. The match is saved on the device, and a running clock still has the right time after the page was closed.
 
 ## Is it better than doing it by hand?
 
@@ -71,4 +71,4 @@ $ npx playwright install chromium-headless-shell
 $ npm run test:screen                     # the page, at phone size
 ```
 
-[`src/check.ts`](src/check.ts) checks each lineup and shares no code with the planner: six different players, all of them there, one keeper who can keep goal, no gap in the match. It passes for all 1,452 of 2,000 random matches with late arrivals and up to three injuries that can be played to the end. For the others the planner has to say why not. The screen tests cover an injury, undo, closing the page, a damaged save, too few players, the keyboard and the size of the buttons. All names are invented. MIT license.
+[`src/check.ts`](src/check.ts) checks each lineup and shares no code with the planner: six different players, all of them there, one keeper who can keep goal, no gap in the match. It passes for all 1,452 of 2,000 random matches with late arrivals and up to three injuries that can be played to the end. For the others the planner has to say why not. The screen tests cover an injury, undo, closing the page with the clock running, ending a match by mistake, a damaged save, too few players, one tap right after typing, the keyboard and the size of the buttons. All names are invented. MIT license.
