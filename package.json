@@ -1,0 +1,23 @@
+{
+  "name": "six-a-side",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plan fair substitutions for a small-sided soccer team, and plan again when a player drops out",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "tsc && node --test build/tests/*.test.js",
+    "test:screen": "npm run build && playwright test",
+    "compare": "tsc && node build/scripts/compare.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
